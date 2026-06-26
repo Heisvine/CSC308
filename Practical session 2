@@ -1,0 +1,65 @@
+#include <stdio.h>
+#include <pthread.h>
+#include <semaphore.h>
+#include <unistd.h>
+
+#define BUFFER_SIZE 5
+#define NUM_PRODUCE 10
+
+int buffer[BUFFER_SIZE];
+int in = 0, out = 0;
+
+sem_t mutex, empty, full;
+
+void* producer(void* arg) {
+    for (int i = 0; i < NUM_PRODUCE; i++) {
+        sem_wait(&empty);      // Wait if buffer is full
+        sem_wait(&mutex);      // Enter critical section
+        
+        buffer[in] = i;
+        printf("Produced: %d\n", buffer[in]);
+        in = (in + 1) % BUFFER_SIZE;
+        
+        sem_post(&mutex);      // Exit critical section
+        sem_post(&full);       // Signal that buffer has item
+        
+        usleep(100000); // Simulate work
+    }
+    return NULL;
+}
+
+void* consumer(void* arg) {
+    for (int i = 0; i < NUM_PRODUCE; i++) {
+        sem_wait(&full);       // Wait if buffer is empty
+        sem_wait(&mutex);      // Enter critical section
+        
+        printf("Consumed: %d\n", buffer[out]);
+        out = (out + 1) % BUFFER_SIZE;
+        
+        sem_post(&mutex);      // Exit critical section
+        sem_post(&empty);      // Signal that buffer has space
+        
+        usleep(150000); // Simulate work
+    }
+    return NULL;
+}
+
+int main() {
+    pthread_t prod, cons;
+    
+    sem_init(&mutex, 0, 1);       // Binary semaphore
+    sem_init(&empty, 0, BUFFER_SIZE);
+    sem_init(&full, 0, 0);
+    
+    pthread_create(&prod, NULL, producer, NULL);
+    pthread_create(&cons, NULL, consumer, NULL);
+    
+    pthread_join(prod, NULL);
+    pthread_join(cons, NULL);
+    
+    sem_destroy(&mutex);
+    sem_destroy(&empty);
+    sem_destroy(&full);
+    
+    return 0;
+}
